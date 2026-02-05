@@ -1,0 +1,182 @@
+
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Harita Uygulaması</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js"></script>
+    <style>
+        #map { height: 100vh; }
+
+        .legend {
+            position: absolute;
+            bottom: 10px;
+            right: 10px;
+            z-index: 999;
+            background-color: rgba(255, 255, 255, 0.85);
+            padding: 12px 15px;
+            border-radius: 12px;
+            font-family: Arial, sans-serif;
+            font-size: 13px;
+            box-shadow: 0 0 8px rgba(0,0,0,0.2);
+        }
+
+        .legend-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 6px;
+        }
+
+        .legend-row img {
+            width: 20px;
+            height: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+
+    <div class="legend">
+        <div class="legend-row">🚌 Otobüs Güzergahı – <span style="color:green;">Yeşil</span></div>
+        <div class="legend-row">🚋 Tramvay Güzergahı – <span style="color:black;">Siyah</span></div>
+        <div class="legend-row">🚕 Taksi – <span style="color:gold;">Sarı</span></div>
+        <div class="legend-row">🔄 Aktarma – <span style="color:blue;">Mavi</span></div>
+        <div class="legend-row">🚶‍♂️ Yürüme – <span style="color:purple;">Mor</span></div>
+        <div class="legend-row"><img src="bus.png" alt="bus"> Otobüs Durağı</div>
+        <div class="legend-row"><img src="tram.png" alt="tram"> Tramvay Durağı </div>
+        <div class="legend-row"><img src="baslangic.png" alt="start"> Başlangıç Konum</div>
+        <div class="legend-row"><img src="bitis.png" alt="end"> Hedef Konum</div>
+    </div>
+
+    <script>
+        var map = L.map('map').setView([40.7638, 29.9290], 13);
+
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 18,
+            attribution: '© OpenStreetMap Katkıda Bulunanlar'
+        }).addTo(map);
+
+        var otobusIcon = L.icon({
+            iconUrl: 'bus.png',
+            iconSize: [30, 30],
+            iconAnchor: [15, 30],
+            popupAnchor: [0, -30]
+        });
+
+        var tramvayIcon = L.icon({
+            iconUrl: 'tram.png',
+            iconSize: [30, 30],
+            iconAnchor: [15, 30],
+            popupAnchor: [0, -30]
+        });
+
+        var startIcon = L.icon({
+            iconUrl: 'baslangic.png',
+            iconSize: [30, 30],
+            iconAnchor: [15, 30],
+            popupAnchor: [0, -30]
+        });
+
+        var endIcon = L.icon({
+            iconUrl: 'bitis.png',
+            iconSize: [30, 30],
+            iconAnchor: [15, 30],
+            popupAnchor: [0, -30]
+        });
+
+        var drawnLines = [];
+        var startMarker = null;
+        var endMarker = null;
+
+        function drawRouteLine(lat1, lon1, lat2, lon2, type) {
+            var color =
+                type === 'bus' ? 'green' :
+                type === 'tram' ? 'black' :
+                type === 'transfer' ? 'blue' :
+                type === 'taxi' ? 'yellow' :
+                type === 'walk' ? 'purple' :
+                'gray';
+
+            var line = L.polyline([[lat1, lon1], [lat2, lon2]], {
+                color: color,
+                weight: 5,
+                opacity: 0.7
+            }).addTo(map);
+
+            drawnLines.push(line);
+        }
+
+        function clearAllLines() {
+            drawnLines.forEach(line => map.removeLayer(line));
+            drawnLines = [];
+        }
+
+        function drawStartMarker(lat, lon) {
+            if (startMarker) map.removeLayer(startMarker);
+            startMarker = L.marker([lat, lon], { icon: startIcon }).addTo(map).bindPopup("Başlangıç Konumu");
+        }
+
+        function drawEndMarker(lat, lon) {
+            if (endMarker) map.removeLayer(endMarker);
+            endMarker = L.marker([lat, lon], { icon: endIcon }).addTo(map).bindPopup("Hedef Konum");
+        }
+
+        function clearAllMap() {
+            clearAllLines();
+            if (startMarker) { map.removeLayer(startMarker); startMarker = null; }
+            if (endMarker) { map.removeLayer(endMarker); endMarker = null; }
+        }
+
+        function clearStartEndMarkers() {
+            if (startMarker) map.removeLayer(startMarker);
+            if (endMarker) map.removeLayer(endMarker);
+            startMarker = null;
+            endMarker = null;
+        }
+
+        window.chrome.webview.addEventListener("message", function (event) {
+            try {
+                var duraklar = JSON.parse(event.data);
+                console.log("📌 Gelen JSON Verisi:", duraklar);
+
+                duraklar.forEach(function (durak) {
+                    var icon = durak.name.toLowerCase().includes("tram") ? tramvayIcon : otobusIcon;
+
+                    var marker = L.marker([durak.lat, durak.lon], { icon: icon })
+                        .addTo(map)
+                        .bindPopup(`<b>${durak.name}</b><br>Koordinatlar: ${durak.lat}, ${durak.lon}`);
+
+                    marker.on('click', function () {
+                        var clickedLocation = { lat: durak.lat, lng: durak.lon, name: durak.name };
+                        console.log("📌 Marker Tıklama:", clickedLocation);
+
+                        if (window.chrome.webview) {
+                            window.chrome.webview.postMessage(JSON.stringify(clickedLocation));
+                        }
+                    });
+                });
+
+            } catch (error) {
+                console.error("⚠️ JSON İşlenirken Hata:", error);
+            }
+        });
+
+        map.on('contextmenu', function (e) {
+            var clickedLocation = {
+                lat: e.latlng.lat,
+                lng: e.latlng.lng,
+                name: "Bilinmeyen Konum (Sağ Tık)"
+            };
+
+            console.log("📌 Sağ Tıkla Seçilen Konum:", clickedLocation);
+
+            if (window.chrome.webview) {
+                window.chrome.webview.postMessage(JSON.stringify(clickedLocation));
+            }
+        });
+    </script>
+</body>
+</html>

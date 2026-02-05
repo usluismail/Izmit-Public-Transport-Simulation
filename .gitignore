@@ -1,0 +1,23 @@
+# Visual Studio / .NET
+**/bin/
+**/obj/
+.vs/
+*.user
+*.suo
+*.pdb
+*.cache
+
+# Windows
+Thumbs.db
+Desktop.ini
+
+# VS Code
+.vscode/
+
+# Build outputs
+*.exe
+*.dll
+
+# User-specific files
+*.rsuser
+*.userprefs
